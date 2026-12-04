@@ -1,0 +1,25 @@
+# PushCheck
+
+> Python CLI for reviewing a Git working tree, staged changes or outgoing commits for possible secrets, large files and generated artifacts. Requires Git and the Python standard library.
+
+## When to use it
+
+- Before committing, run `python pushcheck.py --staged --json /path/to/repo` from the PushCheck checkout. Review the index even if the editor shows a clean file.
+- Before sharing a working directory, run `python pushcheck.py --json /path/to/repo`. This includes ignored and untracked files. Generated directories are reported and pruned.
+- For recurring checks of outgoing commits, discuss hook installation with the repository owner. Installation writes to the Git hooks path and Git metadata. Use Python 3.10+ for hooks.
+
+## Interpreting results
+
+- Exit 0 means no warnings. Check stats.files_seen and stats.files_skipped_for_size before describing coverage.
+- Exit 1 means review warning_count, gitignore_found and findings. A missing .gitignore is counted separately in manual modes.
+- Exit 2 indicates an error. Inspect stderr before attempting to parse JSON.
+- Summarize codes, paths and line numbers. Avoid sharing private paths or source text. Never claim a clean scan proves safety. Do not bypass hooks or rewrite history automatically.
+
+## References
+
+- [Usage and limitations](https://github.com/YoussTech-Gn/PushCheck/blob/main/README.md)
+- [CLI, detection patterns and hook implementation](https://github.com/YoussTech-Gn/PushCheck/blob/main/pushcheck.py)
+- [Contributor setup and commands](https://github.com/YoussTech-Gn/PushCheck/blob/main/CONTRIBUTING.md)
+- [Integration tests](https://github.com/YoussTech-Gn/PushCheck/blob/main/tests/test_cli.py)
+- [Issue tracker](https://github.com/YoussTech-Gn/PushCheck/issues)
+- [MIT license](https://github.com/YoussTech-Gn/PushCheck/blob/main/LICENSE)

@@ -1,131 +1,110 @@
 # PushCheck
 
-**A lightweight Python CLI that checks a Git repository for common mistakes before code is pushed.**
+PushCheck is a Python CLI that helps developers and coding agents catch possible
+secrets, large files and generated artifacts before they reach a Git remote.
+Run it once to review a repository, check exactly what you staged, or install
+a local Git hook that blocks pushes with warnings.
 
-PushCheck can inspect files on disk manually, or install a Git `pre-push` hook so Git runs it automatically whenever you use `git push`.
+**[Quick start](#quick-start) · [Pre-push hook](#pre-push-hook) · [Agent guide](llms.txt) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)**
 
-## Requirements
+## Quick start
 
-- Python 3.9 or newer
-- Git installed and available on `PATH`
-- No third-party Python packages required
+You need Git on your PATH and Python 3.9+ for manual scans. Use Python 3.10+
+for hook management. The installer uses the `newline` argument to
+`Path.write_text`. No pip install or third-party packages are needed.
 
-## Automatic checks before every push (recommended)
+Run these commands from the directory that contains your project. Replace
+`my-project` with its folder name. Use `python3` if that is your Python command.
 
-Install the hook in the repository you want to protect:
-
-```bash
-python /path/to/PushCheck/pushcheck.py --install-hook /path/to/your-project
+```sh
+git clone https://github.com/YoussTech-Gn/PushCheck.git
+python PushCheck/pushcheck.py --version
+python PushCheck/pushcheck.py my-project
 ```
 
-For example, when `PushCheck` and a Next.js app are sibling folders:
+To try it on PushCheck itself, run `python PushCheck/pushcheck.py PushCheck`.
+Manual scans leave your files and staging area untouched.
 
-```text
-workspace/
-├── PushCheck/
-│   └── pushcheck.py
-└── my-next-app/
-    ├── app/
-    ├── package.json
-    └── .git/
+## Which scan should I use?
+
+| Goal | Command from the parent directory | What gets checked |
+| --- | --- | --- |
+| Find a local `.env` before sharing a project | `python PushCheck/pushcheck.py my-project` | Files on disk, including ignored and untracked files |
+| Review the next commit after editing a staged file | `python PushCheck/pushcheck.py --staged my-project` | Added, copied, modified and renamed files as stored in Git’s index |
+| Check outgoing history on every push | `python PushCheck/pushcheck.py --install-hook my-project` | Changed file versions in outgoing commits when Git runs the hook |
+
+For example, if you stage a file containing a token and then remove the token
+in your editor, the staged copy can still contain it. Run the staged scan,
+review the flagged line, then stage the corrected file and scan again.
+
+## Pre-push hook
+
+Check where Git will run the hook first. A custom `core.hooksPath` can point
+to a directory shared by multiple repositories.
+
+```sh
+git -C my-project rev-parse --git-path hooks/pre-push
+python PushCheck/pushcheck.py --install-hook my-project
 ```
 
-Run the installer from `workspace`:
+Push as usual. A warning blocks the push. For example, if one outgoing commit
+adds a token and the next deletes it, the hook can still flag the first commit.
+Rotate any exposed credential and review the affected history before retrying.
 
-```bash
-python PushCheck/pushcheck.py --install-hook my-next-app
+The installer copies the scanner into Git’s metadata directory and records
+absolute paths to Python and the copy. Run the installer again after updating
+PushCheck or moving the target checkout. It refuses to replace an unrelated
+hook. To remove the managed hook and scanner copy, run
+
+```sh
+python PushCheck/pushcheck.py --uninstall-hook my-project
 ```
 
-After installation, just use Git normally:
+## Scripts and coding agents
 
-```bash
-cd my-next-app
-git add .
-git commit -m "Add my changes"
-git push
+For a pre-commit review, ask your agent to run this command and summarize
+warning codes, paths and line numbers without quoting source lines.
+
+```sh
+python PushCheck/pushcheck.py --staged --json my-project
 ```
 
-Git automatically runs PushCheck before sending commits to the remote. If it finds a configured warning, the push is stopped so you can review and fix it. If the check passes, the push continues.
+| Exit | Meaning | Next step |
+| --- | --- | --- |
+| `0` | No warnings | Check `stats.files_seen`. An empty index diff can mean zero files checked. |
+| `1` | Warnings | Review `findings` and `gitignore_found`. |
+| `2` | Argument or execution error | Read stderr. JSON may be absent. |
 
-The installer copies PushCheck into the repository's Git metadata directory. The original PushCheck folder can be moved afterward. The hook is local to that repository, so install it separately in each project you want to protect.
+Use `warning_count` for the total. A missing root `.gitignore` adds a warning
+outside the `findings` array. Both manual modes check for it on disk. The hook
+checks the pushed tip. Reports hide matched values but include paths, so redact
+private details before sharing.
 
-To remove the hook:
+## Coverage and limits
 
-```bash
-python /path/to/PushCheck/pushcheck.py --uninstall-hook /path/to/your-project
+- The scanner looks for patterns such as private-key headers, AWS access key IDs,
+  GitHub, Google and Slack tokens, credentials in URLs and hard-coded passwords.
+  It can miss secrets and flag harmless examples. Binary-looking content is skipped.
+- Names such as `.env`, `.npmrc` and `.pem` files trigger warnings. Files such as
+  `.env.example` still get content checks within the size limit.
+- By default, files **over 5 MiB** skip content checks. Files **over 10 MiB**
+  trigger a size warning. A 7 MiB file can therefore pass without a content scan.
+- Working-tree scans warn once for directories such as `node_modules` and
+  `__pycache__` and skip their contents. Each extra `--exclude-dir` name also
+  produces a warning when found. Staged scans check individual files. The hook
+  additionally flags tracked generated directories.
+- Local hooks can be bypassed. Keep reviewing changes and use independent
+  server-side checks where available.
+
+Adjust a manual scan with positive limits in MiB. These options do not change
+the installed hook’s defaults. Omit the path to scan the current repository.
+
+```sh
+python PushCheck/pushcheck.py --max-size-mb 25 --max-scan-mb 8 --exclude-dir data my-project
+python PushCheck/pushcheck.py --help
 ```
 
-The installer will not overwrite an unrelated existing `pre-push` hook. If one already exists, combine the PushCheck command with that hook manually.
+## Project resources
 
-## Manual usage
-
-Run a working-tree scan from inside a Git repository:
-
-```bash
-python pushcheck.py
-```
-
-Scan another repository:
-
-```bash
-python pushcheck.py ../my-project
-```
-
-Inspect the exact contents currently staged in Git:
-
-```bash
-python pushcheck.py --staged
-```
-
-The default manual scan checks files on disk, including ignored and untracked files. This is useful for finding local files such as an ignored `.env`. `--staged` checks only added, copied, modified, and renamed files in Git's index.
-
-## What the automatic pre-push hook checks
-
-The hook inspects changed file versions in commits that are about to be pushed, rather than only looking at the current staging area. It checks for:
-
-- Common credential patterns, including private-key headers, AWS access-key IDs, GitHub tokens, Google API keys, Slack tokens, credential-bearing URLs, and likely password/token assignments.
-- Sensitive-looking names such as `.env`, `.npmrc`, private-key files, and credential files. Common example files such as `.env.example` are not flagged by name.
-- Files larger than the configured size limit (10 MiB by default).
-- Common generated files and directories, such as Python bytecode, `__pycache__`, virtual environments, and `node_modules`.
-- A missing `.gitignore` file at the pushed revision.
-
-PushCheck reports the file and line for a possible secret, but **does not print the matched secret value**. It checks each outgoing commit, so a secret committed and then deleted in a later commit is still detected in the history being pushed.
-
-## Options
-
-| Option               | Description                                                              |
-| -------------------- | ------------------------------------------------------------------------ |
-| `path`               | Repository path (default: current directory)                             |
-| `--install-hook`     | Install automatic inspection before `git push`                           |
-| `--uninstall-hook`   | Remove the PushCheck pre-push hook                                       |
-| `--staged`           | Inspect staged Git contents only (manual mode)                           |
-| `--max-size-mb N`    | Warn about files larger than `N` MiB (default: `10`)                     |
-| `--max-scan-mb N`    | Skip secret-content scanning above `N` MiB (default: `5`)                |
-| `--exclude-dir NAME` | Skip an additional directory name in working-tree mode; repeat as needed |
-| `--json`             | Print a JSON report for scripts or CI (manual mode)                      |
-| `--version`          | Print the version                                                        |
-
-Examples:
-
-```bash
-python pushcheck.py --max-size-mb 25 --exclude-dir data
-python pushcheck.py --staged --json
-```
-
-## Exit codes
-
-- `0`: no configured checks reported a warning
-- `1`: one or more warnings were found (the pre-push hook blocks the push)
-- `2`: PushCheck could not run, for example because the path is not a Git repository
-
-## Safety and limitations
-
-- PushCheck does not modify, stage, commit, or push project files. Installing or uninstalling the hook changes only Git's local hook files.
-- The hook runs locally. It can be bypassed with `git push --no-verify`; do this only when you understand the risk. Repository owners should also use server-side secret scanning or CI checks where available.
-- PushCheck is a lightweight heuristic scanner, not a complete secret scanner. It can produce false positives and can miss secrets whose format it does not recognize.
-- Files larger than the content-scan limit are still checked for their names and sizes, but their contents are not scanned for secrets.
-- A clean report is not a guarantee that a repository is safe to publish. Review the files you intend to push.
-
-## License
-
-No license has been selected yet. Add a license file before inviting others to reuse or redistribute this project.
+Read the [source](pushcheck.py), explore the [CLI tests](tests/test_cli.py),
+[report a problem or contribute](CONTRIBUTING.md), or see the [MIT license](LICENSE).
