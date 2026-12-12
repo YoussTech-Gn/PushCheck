@@ -123,9 +123,13 @@ python pushcheck.py --staged --json
 - PushCheck does not modify, stage, commit, or push project files. Installing or uninstalling the hook changes only Git's local hook files.
 - The hook runs locally. It can be bypassed with `git push --no-verify`; do this only when you understand the risk. Repository owners should also use server-side secret scanning or CI checks where available.
 - PushCheck is a lightweight heuristic scanner, not a complete secret scanner. It can produce false positives and can miss secrets whose format it does not recognize.
-- Files larger than the content-scan limit are still checked for their names and sizes, but their contents are not scanned for secrets.
+- Files larger than the content-scan limit are still checked for their names and sizes, but their contents are not scanned for secrets. The automatic pre-push hook blocks these files with `CONTENT_SCAN_SKIPPED`; raise `--max-scan-mb` to scan them before pushing.
 - A clean report is not a guarantee that a repository is safe to publish. Review the files you intend to push.
 
 ## License
 
 No license has been selected yet. Add a license file before inviting others to reuse or redistribute this project.
+
+## Development
+
+Run `python -m unittest -v`. The tests create temporary Git repositories to verify staged content, outgoing history, redaction, and scan limits. CI runs them on Linux and Windows.
