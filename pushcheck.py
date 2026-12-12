@@ -128,8 +128,6 @@ PLACEHOLDER_VALUES = (
     "not-a-real",
     "os.getenv",
     "getenv(",
-    "none",
-    "null",
 )
 
 
@@ -198,7 +196,9 @@ def is_sensitive_filename(name: str) -> bool:
 
 def is_placeholder(value: str) -> bool:
     candidate = value.strip().strip("\"'`;,)").casefold()
-    return not candidate or any(token in candidate for token in PLACEHOLDER_VALUES)
+    return not candidate or candidate in {"none", "null"} or any(
+        token in candidate for token in PLACEHOLDER_VALUES
+    )
 
 
 def inspect_text(content: bytes, display_path: str) -> list[Finding]:
@@ -647,6 +647,10 @@ def scan_pre_push(
                                 ))
                     if size > max_scan_bytes:
                         stats.files_skipped_for_size += 1
+                        findings.append(Finding(
+                            "WARNING", "CONTENT_SCAN_SKIPPED", display,
+                            "Content exceeds the scan limit; increase --max-scan-mb to inspect it before pushing",
+                        ))
                         continue
                     content = read_commit_blob(root, commit, git_path_name)
                     if content is None:
